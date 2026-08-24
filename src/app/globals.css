@@ -1,0 +1,245 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #09090b;
+  --bg-elevated: #141417;
+  --bg-elevated-2: #1c1c20;
+  --fg: #f5f4f1;
+  --fg-muted: #9a99a3;
+  --fg-faint: #6f6e78;
+  --accent: #f0b93d;
+  --accent-hover: #f7c968;
+  --accent-fg: #16130a;
+  --accent-2: #5bb8b0;
+  --accent-2-hover: #7acdc6;
+  --accent-2-fg: #06201e;
+  --border: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-elevated: var(--bg-elevated);
+  --color-bg-elevated-2: var(--bg-elevated-2);
+  --color-fg: var(--fg);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-2: var(--accent-2);
+  --color-accent-2-hover: var(--accent-2-hover);
+  --color-accent-2-fg: var(--accent-2-fg);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --font-display: var(--font-unbounded);
+  --font-sans: var(--font-inter);
+  --font-ticker: var(--font-oswald);
+  --font-rounded: var(--font-orbitron);
+}
+
+html {
+  scroll-padding-top: 5.5rem;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: absolute;
+  left: 1rem;
+  top: -5rem;
+  z-index: 100;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  padding: 0.65rem 1.1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.skip-link:focus {
+  top: 1rem;
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+@keyframes marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  animation: marquee 120s linear infinite;
+}
+
+.animate-marquee-text {
+  animation: marquee 90s linear infinite;
+}
+
+.animate-marquee-events {
+  animation: marquee 50s linear infinite;
+}
+
+@keyframes hero-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.hero-bg-in {
+  animation: hero-fade 0.7s ease-out both;
+}
+
+.hero-el-in {
+  animation: hero-rise 0.65s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-bg-in,
+  .hero-el-in {
+    animation: none;
+  }
+}
+
+[data-reveal] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] {
+    opacity: 1;
+  }
+}
+
+/* SplitText line masks: inline-block adds a baseline gap and grows the heading. */
+.split-line,
+.split-line-mask {
+  display: block;
+}
+
+.text-outline {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(245, 244, 241, 0.22);
+  text-stroke: 1.5px rgba(245, 244, 241, 0.22);
+}
+
+.step-num-outline {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 2px rgba(245, 244, 241, 0.55);
+  paint-order: stroke fill;
+}
+
+.ticker-text-fade {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 6%,
+    black 94%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 6%,
+    black 94%,
+    transparent
+  );
+}
+
+@media (min-width: 640px) {
+  .ticker-text-fade {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      transparent 58%,
+      black 76%,
+      black 90%,
+      transparent
+    );
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent,
+      transparent 58%,
+      black 76%,
+      black 90%,
+      transparent
+    );
+  }
+}
+
+.marquee-fade {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 6%,
+    black 94%,
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 6%,
+    black 94%,
+    transparent
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee,
+  .animate-marquee-text,
+  .animate-marquee-events {
+    animation: none;
+  }
+}
+
+@media print {
+  @page {
+    size: landscape;
+    margin: 6mm;
+  }
+
+  body {
+    background: #fff !important;
+    color: #16130a !important;
+  }
+
+  .ticket-print {
+    max-width: none !important;
+    width: 100% !important;
+    break-inside: avoid;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+}
