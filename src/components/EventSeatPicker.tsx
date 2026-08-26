@@ -11,9 +11,6 @@ type EventSeatPickerProps = {
   minPrice: number | null;
   eventId: string;
   slug: string;
-  eventTitle: string;
-  dateLabel: string;
-  timeLabel: string;
   zones: ApiZone[];
   initialSeats: ApiSeat[];
 };
@@ -23,9 +20,6 @@ export function EventSeatPicker({
   minPrice,
   eventId,
   slug,
-  eventTitle,
-  dateLabel,
-  timeLabel,
   zones,
   initialSeats,
 }: EventSeatPickerProps) {
@@ -41,6 +35,9 @@ export function EventSeatPicker({
   };
 
   useEffect(() => {
+    // Reads a client-only browser API post-mount so the first client render
+    // still matches the server-rendered HTML (avoids a hydration mismatch).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (window.location.hash === "#seats") setOpen(true);
   }, []);
 
@@ -94,9 +91,6 @@ export function EventSeatPicker({
             <SeatMap
               eventId={eventId}
               slug={slug}
-              eventTitle={eventTitle}
-              dateLabel={dateLabel}
-              timeLabel={timeLabel}
               zones={zones}
               initialSeats={initialSeats}
             />

@@ -293,17 +293,11 @@ function seatPaint(zoneName: string | undefined, status: SeatStatus) {
 export function SeatMap({
   eventId,
   slug,
-  eventTitle,
-  dateLabel,
-  timeLabel,
   zones,
   initialSeats,
 }: {
   eventId: string;
   slug: string;
-  eventTitle: string;
-  dateLabel: string;
-  timeLabel: string;
   zones: ApiZone[];
   initialSeats: ApiSeat[];
 }) {
@@ -452,16 +446,14 @@ export function SeatMap({
       });
       if (!res.ok) throw new Error("booking failed");
 
-      const seatLabels = selectedSeats.map((s) => {
-        const zone = zoneById.get(s.zoneId);
-        const floor = s.floor ?? 1;
-        return `${floor} этаж ${s.row}${s.number}${zone ? ` (${zone.name})` : ""}`;
-      });
+      const seats = selectedSeats.map((s) => ({
+        floor: s.floor ?? 1,
+        sector: zoneById.get(s.zoneId)?.name ?? "—",
+        row: s.row,
+        number: s.number,
+      }));
       const url = buildTelegramBookingUrl({
-        eventTitle,
-        dateLabel,
-        timeLabel,
-        seatLabels,
+        seats,
         totalPriceKrw: totalPrice,
       });
 

@@ -82,14 +82,17 @@ export function EventForm({
     [layouts, layoutId]
   );
 
-  useEffect(() => {
-    if (!selectedLayout || !regenerateSeating) return;
-    setPrices((prev) => {
-      const next: Record<string, number> = {};
-      for (const name of selectedLayout.zones) next[name] = prev[name] ?? 0;
-      return next;
-    });
-  }, [selectedLayout, regenerateSeating]);
+  // Reset the price inputs to match the selected layout's zones. Done during
+  // render (rather than in an effect) to avoid an extra render with stale
+  // prices flashing before the reset takes effect.
+  const pricesKey = `${regenerateSeating}:${selectedLayout?.id ?? ""}`;
+  const [appliedPricesKey, setAppliedPricesKey] = useState(pricesKey);
+  if (regenerateSeating && selectedLayout && pricesKey !== appliedPricesKey) {
+    setAppliedPricesKey(pricesKey);
+    const next: Record<string, number> = {};
+    for (const name of selectedLayout.zones) next[name] = prices[name] ?? 0;
+    setPrices(next);
+  }
 
   async function onFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];

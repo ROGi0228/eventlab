@@ -91,9 +91,6 @@ export default async function EventPage({
           minPrice={minPrice}
           eventId={event.id}
           slug={event.slug}
-          eventTitle={event.title}
-          dateLabel={dateLabel}
-          timeLabel={timeLabel}
           zones={event.zones}
           initialSeats={event.seats}
         >

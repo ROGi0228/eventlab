@@ -165,15 +165,8 @@ export function SeatMapViewport({
       e.stopPropagation();
       zoomAt(e.deltaY > 0 ? 1 / ZOOM_STEP : ZOOM_STEP, e.clientX, e.clientY);
     };
-    const prevent = (e: TouchEvent) => e.preventDefault();
     wrap.addEventListener("wheel", onWheel, { passive: false });
-    wrap.addEventListener("touchstart", prevent, { passive: false });
-    wrap.addEventListener("touchmove", prevent, { passive: false });
-    return () => {
-      wrap.removeEventListener("wheel", onWheel);
-      wrap.removeEventListener("touchstart", prevent);
-      wrap.removeEventListener("touchmove", prevent);
-    };
+    return () => wrap.removeEventListener("wheel", onWheel);
   }, [zoomAt]);
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {

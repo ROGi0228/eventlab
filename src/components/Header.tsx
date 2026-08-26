@@ -22,9 +22,13 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const pathname = usePathname() ?? "";
 
-  useEffect(() => {
+  // Close the mobile menu on navigation. Setting state during render (rather
+  // than in an effect) avoids a flash of the open menu on the new page.
+  const [menuPathname, setMenuPathname] = useState(pathname);
+  if (pathname !== menuPathname) {
+    setMenuPathname(pathname);
     setOpen(false);
-  }, [pathname]);
+  }
 
   useEffect(() => {
     if (!open) return;

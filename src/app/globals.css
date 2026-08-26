@@ -149,8 +149,8 @@ body {
 
 .text-outline {
   color: transparent;
-  -webkit-text-stroke: 1.5px rgba(245, 244, 241, 0.22);
-  text-stroke: 1.5px rgba(245, 244, 241, 0.22);
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
+  text-stroke: 1.5px color-mix(in srgb, var(--accent) 45%, transparent);
 }
 
 .step-num-outline {
