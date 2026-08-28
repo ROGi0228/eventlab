@@ -4,7 +4,16 @@ import { adminFetch } from "@/lib/adminAuth";
 
 export type BookingStatus = "pending_payment" | "paid" | "cancelled";
 
-export type AdminBookingSeat = { row: string; number: number; zone: string; floor?: number };
+export type AdminBookingSeat = {
+  bookingSeatId?: string;
+  row: string;
+  number: number;
+  zone: string;
+  floor?: number;
+  guestName?: string | null;
+  usedAt?: string | null;
+  cancelledAt?: string | null;
+};
 
 export function formatSeatFloors(seats: AdminBookingSeat[]) {
   return [...new Set(seats.map((s) => s.floor).filter((n): n is number => Number.isFinite(n)))]
@@ -21,8 +30,6 @@ export type AdminBooking = {
   created_at: string;
   paid_at: string | null;
   cancelled_at: string | null;
-  ticket_code: string | null;
-  used_at: string | null;
   event_id: string;
   event_slug: string;
   event_title: string;
@@ -35,14 +42,39 @@ export type AdminBooking = {
   seats: AdminBookingSeat[];
 };
 
-export type AdminTicket = AdminBooking & { qrDataUrl: string };
+export type SeatTicket = {
+  bookingId: string;
+  eventSlug: string;
+  eventTitle: string;
+  eventDate: string;
+  eventTime: string;
+  venue: string;
+  address: string | null;
+  ticketTemplateUrl: string | null;
+  hasFloors: boolean;
+  seat: { row: string; number: number; floor: number; zone: string };
+  guestName: string | null;
+  ticketCode: string | null;
+  usedAt: string | null;
+  qrDataUrl: string | null;
+};
 
 export type TicketScanResult = "ok" | "already_used" | "not_found" | "cancelled" | "not_paid";
+
+export type TicketScanBooking = {
+  event_title: string;
+  event_date: string;
+  event_time: string;
+  has_floors?: boolean;
+  customer_name: string | null;
+  used_at: string | null;
+  seats: AdminBookingSeat[];
+};
 
 export type TicketScanResponse = {
   result: TicketScanResult;
   error?: string;
-  booking?: AdminBooking;
+  booking?: TicketScanBooking;
 };
 
 export type BookingsQuery = {
@@ -70,8 +102,8 @@ export async function fetchAdminBookings(query: BookingsQuery): Promise<AdminBoo
   return res.json();
 }
 
-export async function fetchAdminTicket(id: string): Promise<AdminTicket> {
-  const res = await adminFetch(`/api/admin/bookings/${id}/ticket`);
+export async function fetchAdminTickets(id: string): Promise<SeatTicket[]> {
+  const res = await adminFetch(`/api/admin/bookings/${id}/tickets`);
   await parseErrorOrThrow(res);
   return res.json();
 }
@@ -79,17 +111,34 @@ export async function fetchAdminTicket(id: string): Promise<AdminTicket> {
 export async function updateBookingStatus(
   id: string,
   status: BookingStatus,
-  extras?: { customerName?: string }
+  extras?: { guestNames?: string[] }
 ): Promise<{
-  ticket_code: string | null;
-  used_at: string | null;
   status: BookingStatus;
   customer_name: string | null;
 }> {
   const res = await adminFetch(`/api/admin/bookings/${id}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ status, customerName: extras?.customerName }),
+    body: JSON.stringify({ status, guestNames: extras?.guestNames }),
+  });
+  await parseErrorOrThrow(res);
+  return res.json();
+}
+
+export async function cancelBookingSeats(
+  bookingId: string,
+  bookingSeatIds: string[]
+): Promise<{
+  id: string;
+  status: BookingStatus;
+  remainingSeats: number;
+  totalPriceKrw: number;
+  cancelledBookingSeatIds: string[];
+}> {
+  const res = await adminFetch(`/api/admin/bookings/${bookingId}/cancel-seats`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ bookingSeatIds }),
   });
   await parseErrorOrThrow(res);
   return res.json();

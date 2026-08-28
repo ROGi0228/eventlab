@@ -55,7 +55,7 @@ adminEventsRouter.get("/", async (_req, res) => {
            (
              select count(*) from booking_seats bs
              join bookings b on b.id = bs.booking_id
-             where b.event_id = e.id and b.status in ('pending_payment', 'paid')
+             where b.event_id = e.id and b.status in ('pending_payment', 'paid') and bs.cancelled_at is null
            ) as booked_seat_count
     from events e
     order by e.event_date desc, e.event_time desc

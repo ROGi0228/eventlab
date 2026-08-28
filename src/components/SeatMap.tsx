@@ -379,7 +379,7 @@ export function SeatMap({
       .map(([floor, rows]) => ({
         floor,
         rows: [...rows.entries()]
-          .sort(([a], [b]) => a.localeCompare(b))
+          .sort(([a], [b]) => Number(a) - Number(b))
           .map(([label, seats]) => {
             const byBlock = new Map<number, ApiSeat[]>();
             for (const s of seats) {
@@ -549,7 +549,7 @@ export function SeatMap({
                   }
                 }}
               >
-                <title>{`${label}${seat.number}${zone ? ` — ${zone.name}` : ""}`}</title>
+                <title>{`Ряд ${label} · Место ${seat.number}${zone ? ` — ${zone.name}` : ""}`}</title>
                 <g transform={`rotate(${angle} ${cx} ${cy})`}>
                   <rect
                     x={cx - SEAT / 2}

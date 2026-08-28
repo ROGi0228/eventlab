@@ -18,47 +18,51 @@ adminTicketsRouter.post("/scan", async (req, res) => {
     await client.query("begin");
 
     const { rows } = await client.query(
-      `select b.id, b.status, b.customer_name, b.contact, b.total_price_krw,
-              b.ticket_code, b.used_at, b.paid_at,
+      `select bs.id as booking_seat_id, bs.guest_name, bs.used_at, bs.cancelled_at,
+              b.status, b.contact, b.total_price_krw,
               e.title as event_title, e.event_date, e.event_time, e.venue,
-              coalesce(
-                (
-                  select json_agg(
-                    json_build_object('row', s.row_label, 'number', s.seat_number, 'zone', z.name, 'floor', s.floor)
-                    order by s.floor, s.row_label, s.seat_number
-                  )
-                  from booking_seats bs
-                  join seats s on s.id = bs.seat_id
-                  join seat_zones z on z.id = s.zone_id
-                  where bs.booking_id = b.id
-                ),
-                '[]'
-              ) as seats
-       from bookings b
+              (select count(distinct s2.floor) from seats s2 where s2.event_id = e.id) > 1 as has_floors,
+              s.row_label as row, s.seat_number as number, s.floor, z.name as zone
+       from booking_seats bs
+       join bookings b on b.id = bs.booking_id
        join events e on e.id = b.event_id
-       where b.ticket_code = $1
-       for update of b`,
+       join seats s on s.id = bs.seat_id
+       join seat_zones z on z.id = s.zone_id
+       where bs.ticket_code = $1
+       for update of bs`,
       [code]
     );
 
-    const booking = rows[0];
-    if (!booking) {
+    const row = rows[0];
+    if (!row) {
       await client.query("rollback");
       res.status(404).json({ error: "Ticket not found", result: "not_found" });
       return;
     }
 
-    if (booking.status !== "paid") {
+    const booking = {
+      event_title: row.event_title,
+      event_date: row.event_date,
+      event_time: row.event_time,
+      venue: row.venue,
+      has_floors: row.has_floors,
+      customer_name: row.guest_name,
+      used_at: row.used_at,
+      seats: [{ row: row.row, number: row.number, floor: row.floor, zone: row.zone }],
+    };
+
+    if (row.status !== "paid" || row.cancelled_at) {
       await client.query("rollback");
+      const cancelled = row.status === "cancelled" || Boolean(row.cancelled_at);
       res.status(400).json({
-        error: booking.status === "cancelled" ? "Ticket cancelled" : "Ticket is not paid",
-        result: booking.status === "cancelled" ? "cancelled" : "not_paid",
+        error: cancelled ? "Ticket cancelled" : "Ticket is not paid",
+        result: cancelled ? "cancelled" : "not_paid",
         booking,
       });
       return;
     }
 
-    if (booking.used_at) {
+    if (row.used_at) {
       await client.query("rollback");
       res.status(409).json({
         error: "Ticket already used",
@@ -69,9 +73,9 @@ adminTicketsRouter.post("/scan", async (req, res) => {
     }
 
     const { rows: updated } = await client.query(
-      `update bookings set used_at = now(), updated_at = now() where id = $1
+      `update booking_seats set used_at = now() where id = $1
        returning used_at`,
-      [booking.id]
+      [row.booking_seat_id]
     );
     await client.query("commit");
 

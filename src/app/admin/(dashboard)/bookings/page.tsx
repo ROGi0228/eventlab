@@ -2,14 +2,21 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { io } from "socket.io-client";
 import {
+  cancelBookingSeats,
   fetchAdminBookings,
+  formatSeatFloors,
   updateBookingStatus,
   type AdminBooking,
+  type AdminBookingSeat,
   type BookingStatus,
 } from "@/lib/adminBookings";
+import { API_URL } from "@/lib/api";
 import { formatDateLabel, formatTimeLabel } from "@/lib/date";
-import { ConfirmDialog } from "@/components/admin/Modal";
+import { formatSeatLabel, formatSeatList, formatZoneList } from "@/lib/seats";
+import { ConfirmDialog, Modal } from "@/components/admin/Modal";
 
 const STATUS_LABELS: Record<BookingStatus, string> = {
   pending_payment: "Ожидает оплаты",
@@ -36,15 +43,45 @@ function formatDateTime(iso: string) {
   return d.toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-function formatZones(seats: AdminBooking["seats"]) {
-  const zones = [...new Set(seats.map((s) => s.zone).filter(Boolean))];
-  return zones.join(", ") || "—";
-}
-
 function statusClass(status: BookingStatus) {
   if (status === "paid") return "bg-accent/15 text-accent";
   if (status === "cancelled") return "bg-red-950/50 text-red-300";
   return "bg-fg/10 text-fg-muted";
+}
+
+function activeSeats(booking: AdminBooking) {
+  return booking.seats.filter((s) => !s.cancelledAt);
+}
+
+function SeatsSummary({ seats }: { seats: AdminBookingSeat[] }) {
+  if (seats.length === 0) return <>—</>;
+  return (
+    <>
+      {seats.map((seat, i) => (
+        <span key={seat.bookingSeatId ?? `${seat.row}-${seat.number}`}>
+          {i > 0 && ", "}
+          <span className={seat.cancelledAt ? "text-fg-faint line-through" : undefined}>
+            {formatSeatLabel(seat)}
+          </span>
+        </span>
+      ))}
+    </>
+  );
+}
+
+function GuestsSummary({ booking }: { booking: AdminBooking }) {
+  const named = booking.seats.filter((s) => s.guestName);
+  if (named.length === 0) return <>{booking.customer_name || "—"}</>;
+  return (
+    <>
+      {named.map((seat, i) => (
+        <span key={seat.bookingSeatId ?? `${seat.row}-${seat.number}`}>
+          {i > 0 && ", "}
+          <span className={seat.cancelledAt ? "text-fg-faint line-through" : undefined}>{seat.guestName}</span>
+        </span>
+      ))}
+    </>
+  );
 }
 
 function BookingActions({
@@ -58,7 +95,7 @@ function BookingActions({
 }) {
   return (
     <div className="flex flex-wrap gap-x-4 gap-y-2">
-      {booking.status === "paid" && booking.ticket_code && (
+      {booking.status === "paid" && (
         <Link href={`/admin/bookings/${booking.id}/ticket`} className="text-sm text-fg-muted hover:text-fg">
           Билет
         </Link>
@@ -88,6 +125,7 @@ function BookingActions({
 }
 
 export default function AdminBookingsPage() {
+  const router = useRouter();
   const [bookings, setBookings] = useState<AdminBooking[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -97,10 +135,23 @@ export default function AdminBookingsPage() {
   );
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
-  const [pending, setPending] = useState<{ booking: AdminBooking; next: BookingStatus } | null>(
-    null
-  );
-  const [guestName, setGuestName] = useState("");
+  const [pending, setPending] = useState<AdminBooking | null>(null);
+  const [guestNames, setGuestNames] = useState<string[]>([]);
+  const [pendingCancel, setPendingCancel] = useState<{
+    booking: AdminBooking;
+    selected: Set<string>;
+  } | null>(null);
+  const [cancelBusy, setCancelBusy] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  useEffect(() => {
+    const socket = io(API_URL, { transports: ["websocket", "polling"] });
+    socket.on("connect", () => socket.emit("join-admin-bookings"));
+    socket.on("bookings-changed", () => setRefreshTick((t) => t + 1));
+    return () => {
+      socket.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -122,47 +173,96 @@ export default function AdminBookingsPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, status, sortBy, sortOrder]);
+  }, [search, status, sortBy, sortOrder, refreshTick]);
 
   function requestStatusChange(booking: AdminBooking, next: BookingStatus) {
-    if (next === "paid" || next === "cancelled") {
-      setGuestName(booking.customer_name ?? "");
-      setPending({ booking, next });
+    const active = activeSeats(booking);
+    if (next === "paid") {
+      setGuestNames(active.map((s) => s.guestName || (active.length === 1 ? booking.customer_name ?? "" : "")));
+      setPending(booking);
       return;
     }
-    void applyStatusChange(booking, next);
+    setPendingCancel({
+      booking,
+      selected: new Set(active.map((s) => s.bookingSeatId).filter((v): v is string => Boolean(v))),
+    });
   }
 
-  async function applyStatusChange(booking: AdminBooking, next: BookingStatus, name?: string) {
-    if (next === "paid" && !name?.trim()) {
-      setError("Укажите имя гостя перед выпуском билета");
+  async function confirmPayment(booking: AdminBooking, names: string[]) {
+    const seatCount = activeSeats(booking).length;
+    if (names.length !== seatCount || names.some((n) => !n.trim())) {
+      setError(
+        seatCount === 1
+          ? "Укажите имя гостя перед выпуском билета"
+          : `Укажите имя гостя для каждого места (${seatCount})`
+      );
       return;
     }
     setUpdatingId(booking.id);
     setError(null);
     try {
-      const updated = await updateBookingStatus(booking.id, next, {
-        customerName: next === "paid" ? name?.trim() : undefined,
+      const updated = await updateBookingStatus(booking.id, "paid", {
+        guestNames: names.map((n) => n.trim()),
       });
+      setBookings(
+        (prev) =>
+          prev?.map((b) =>
+            b.id === booking.id
+              ? { ...b, status: "paid" as const, customer_name: updated.customer_name ?? b.customer_name }
+              : b
+          ) ?? null
+      );
+      router.push(`/admin/bookings/${booking.id}/ticket`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Не удалось обновить статус");
+    } finally {
+      setUpdatingId(null);
+      setPending(null);
+    }
+  }
+
+  function toggleCancelSeat(bookingSeatId: string) {
+    setPendingCancel((prev) => {
+      if (!prev) return prev;
+      const nextSelected = new Set(prev.selected);
+      if (nextSelected.has(bookingSeatId)) nextSelected.delete(bookingSeatId);
+      else nextSelected.add(bookingSeatId);
+      return { ...prev, selected: nextSelected };
+    });
+  }
+
+  async function applyCancelSeats() {
+    if (!pendingCancel) return;
+    const { booking, selected } = pendingCancel;
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    setCancelBusy(true);
+    setError(null);
+    try {
+      const result = await cancelBookingSeats(booking.id, ids);
+      const cancelledNow = new Date().toISOString();
       setBookings(
         (prev) =>
           prev?.map((b) =>
             b.id === booking.id
               ? {
                   ...b,
-                  status: next,
-                  ticket_code: updated.ticket_code,
-                  used_at: updated.used_at,
-                  customer_name: updated.customer_name ?? b.customer_name,
+                  status: result.status,
+                  total_price_krw: result.totalPriceKrw,
+                  seats: b.seats.map((s) =>
+                    s.bookingSeatId && result.cancelledBookingSeatIds.includes(s.bookingSeatId)
+                      ? { ...s, cancelledAt: cancelledNow }
+                      : s
+                  ),
                 }
               : b
           ) ?? null
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не удалось обновить статус");
+      setError(err instanceof Error ? err.message : "Не удалось отменить бронь");
     } finally {
-      setUpdatingId(null);
-      setPending(null);
+      setCancelBusy(false);
+      setPendingCancel(null);
     }
   }
 
@@ -176,7 +276,7 @@ export default function AdminBookingsPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск по имени, месту, мероприятию…"
+            placeholder="Поиск по имени, ряду, месту, сектору, мероприятию…"
             className="w-full rounded-xl border border-border-strong bg-bg px-4 py-2.5 text-sm text-fg focus:border-accent"
           />
         </label>
@@ -262,19 +362,23 @@ export default function AdminBookingsPage() {
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                   <div>
+                    <dt className="text-xs text-fg-faint">Этаж</dt>
+                    <dd className="text-fg-muted">{formatSeatFloors(booking.seats) || "—"}</dd>
+                  </div>
+                  <div>
                     <dt className="text-xs text-fg-faint">Места</dt>
                     <dd className="text-fg-muted">
-                      {booking.seats.map((s) => `${s.row}${s.number}`).join(", ") || "—"}
+                      <SeatsSummary seats={booking.seats} />
                     </dd>
                   </div>
                   <div>
                     <dt className="text-xs text-fg-faint">Сектор</dt>
-                    <dd className="text-fg-muted">{formatZones(booking.seats)}</dd>
+                    <dd className="text-fg-muted">{formatZoneList(booking.seats) || "—"}</dd>
                   </div>
                   <div>
                     <dt className="text-xs text-fg-faint">Клиент</dt>
                     <dd className="text-fg-muted">
-                      {booking.customer_name || "—"}
+                      <GuestsSummary booking={booking} />
                       {booking.contact ? ` · ${booking.contact}` : ""}
                     </dd>
                   </div>
@@ -296,11 +400,12 @@ export default function AdminBookingsPage() {
           </ul>
 
           <div className="mt-8 hidden overflow-x-auto rounded-2xl border border-border md:block">
-            <table className="w-full min-w-[900px] text-left text-sm">
+            <table className="w-full min-w-[980px] text-left text-sm">
               <caption className="sr-only">Список броней</caption>
               <thead>
                 <tr className="border-b border-border text-xs uppercase tracking-wide text-fg-faint">
                   <th scope="col" className="px-4 py-3 font-medium">Мероприятие</th>
+                  <th scope="col" className="px-4 py-3 font-medium">Этаж</th>
                   <th scope="col" className="px-4 py-3 font-medium">Места</th>
                   <th scope="col" className="px-4 py-3 font-medium">Сектор</th>
                   <th scope="col" className="px-4 py-3 font-medium">Клиент</th>
@@ -327,12 +432,13 @@ export default function AdminBookingsPage() {
                         {formatDateLabel(booking.event_date)}, {formatTimeLabel(booking.event_time)}
                       </p>
                     </td>
+                    <td className="px-4 py-3 text-fg-muted">{formatSeatFloors(booking.seats) || "—"}</td>
                     <td className="px-4 py-3 text-fg-muted">
-                      {booking.seats.map((s) => `${s.row}${s.number}`).join(", ")}
+                      <SeatsSummary seats={booking.seats} />
                     </td>
-                    <td className="px-4 py-3 text-fg-muted">{formatZones(booking.seats)}</td>
+                    <td className="px-4 py-3 text-fg-muted">{formatZoneList(booking.seats) || "—"}</td>
                     <td className="px-4 py-3 text-fg-muted">
-                      {booking.customer_name || <span className="text-fg-faint">—</span>}
+                      <GuestsSummary booking={booking} />
                       {booking.contact && (
                         <p className="text-xs text-fg-faint">{booking.contact}</p>
                       )}
@@ -364,38 +470,101 @@ export default function AdminBookingsPage() {
       )}
 
       <ConfirmDialog
-        open={pending?.next === "paid"}
-        title="Выпустить билет?"
+        open={pending !== null}
+        title={
+          pending && activeSeats(pending).length > 1
+            ? `Выпустить ${activeSeats(pending).length} билета?`
+            : "Выпустить билет?"
+        }
         description={
           pending
-            ? `Подтвердить оплату и выпустить билет на «${pending.booking.event_title}» — ${formatZones(pending.booking.seats)}, места ${pending.booking.seats.map((s) => `${s.row}${s.number}`).join(", ") || "не указаны"}.`
+            ? `Подтвердить оплату и выпустить ${activeSeats(pending).length > 1 ? "билеты" : "билет"} на «${pending.event_title}» — ${formatZoneList(activeSeats(pending)) || "—"}, ${formatSeatList(activeSeats(pending)) || "места не указаны"}.`
             : ""
         }
-        confirmLabel="Подтвердить и выпустить"
-        busy={Boolean(pending && updatingId === pending.booking.id)}
-        nameField={{
-          label: "Имя гостя",
-          value: guestName,
-          onChange: setGuestName,
-          required: true,
-        }}
+        confirmLabel={
+          pending && activeSeats(pending).length > 1 ? "Подтвердить и выпустить все" : "Подтвердить и выпустить"
+        }
+        busy={Boolean(pending && updatingId === pending.id)}
+        nameFields={pending
+          ? activeSeats(pending).map((seat, i) => ({
+              label: activeSeats(pending).length > 1 ? formatSeatLabel(seat) : "Имя гостя",
+              value: guestNames[i] ?? "",
+              onChange: (value: string) =>
+                setGuestNames((prev) => {
+                  const next = [...prev];
+                  next[i] = value;
+                  return next;
+                }),
+              required: true,
+            }))
+          : undefined}
         onCancel={() => setPending(null)}
         onConfirm={() => {
-          if (pending) void applyStatusChange(pending.booking, pending.next, guestName);
+          if (pending) void confirmPayment(pending, guestNames);
         }}
       />
-      <ConfirmDialog
-        open={pending?.next === "cancelled"}
-        title="Отменить бронь?"
-        description="Места снова станут свободны. Это действие нельзя отменить."
-        confirmLabel="Отменить бронь"
-        tone="danger"
-        busy={Boolean(pending && updatingId === pending.booking.id)}
-        onCancel={() => setPending(null)}
-        onConfirm={() => {
-          if (pending) void applyStatusChange(pending.booking, pending.next);
-        }}
-      />
+      <Modal
+        open={pendingCancel !== null}
+        title={
+          pendingCancel && activeSeats(pendingCancel.booking).length > 1
+            ? "Какие места отменить?"
+            : "Отменить бронь?"
+        }
+        onClose={cancelBusy ? undefined : () => setPendingCancel(null)}
+        footer={
+          pendingCancel && (
+            <>
+              <button
+                type="button"
+                onClick={() => void applyCancelSeats()}
+                disabled={cancelBusy || pendingCancel.selected.size === 0}
+                className="w-full rounded-xl bg-red-500 px-4 py-3 text-sm font-semibold text-white hover:bg-red-400 disabled:opacity-50"
+              >
+                {cancelBusy
+                  ? "Отменяем…"
+                  : pendingCancel.selected.size === activeSeats(pendingCancel.booking).length
+                    ? "Отменить бронь"
+                    : `Отменить выбранное (${pendingCancel.selected.size})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingCancel(null)}
+                disabled={cancelBusy}
+                className="w-full rounded-xl border border-border-strong px-4 py-3 text-sm font-medium text-fg-muted hover:text-fg disabled:opacity-50"
+              >
+                Отмена
+              </button>
+            </>
+          )
+        }
+      >
+        {pendingCancel && activeSeats(pendingCancel.booking).length > 1 ? (
+          <div>
+            <p>Выберите, какие места отменить. Остальные места брони не изменятся.</p>
+            <div className="mt-3 flex max-h-64 flex-col gap-2 overflow-y-auto pr-1">
+              {activeSeats(pendingCancel.booking).map((seat) => (
+                <label
+                  key={seat.bookingSeatId ?? `${seat.row}-${seat.number}`}
+                  className="flex items-center gap-2.5 rounded-xl border border-border-strong px-3 py-2.5 text-sm text-fg"
+                >
+                  <input
+                    type="checkbox"
+                    checked={Boolean(seat.bookingSeatId && pendingCancel.selected.has(seat.bookingSeatId))}
+                    onChange={() => seat.bookingSeatId && toggleCancelSeat(seat.bookingSeatId)}
+                    disabled={!seat.bookingSeatId}
+                  />
+                  <span>
+                    {formatSeatLabel(seat)}
+                    {seat.guestName ? ` — ${seat.guestName}` : ""}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p>Места снова станут свободны. Это действие нельзя отменить.</p>
+        )}
+      </Modal>
     </div>
   );
 }

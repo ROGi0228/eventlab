@@ -66,13 +66,13 @@ eventsRouter.get("/:slug", async (req, res) => {
          select b.status
          from booking_seats bs
          join bookings b on b.id = bs.booking_id
-         where bs.seat_id = s.id and b.status in ('pending_payment', 'paid')
+         where bs.seat_id = s.id and b.status in ('pending_payment', 'paid') and bs.cancelled_at is null
          order by b.created_at desc
          limit 1
        ) as booking_status
      from seats s
      where s.event_id = $1
-     order by s.floor asc, s.row_label asc, s.block_index asc, s.seat_number asc`,
+     order by s.floor asc, s.row_label::int asc, s.block_index asc, s.seat_number asc`,
     [event.id]
   );
 

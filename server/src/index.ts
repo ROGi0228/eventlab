@@ -58,6 +58,10 @@ const io = new SocketIOServer(httpServer, {
 app.set("io", io);
 
 io.on("connection", (socket) => {
+  socket.on("join-admin-bookings", () => {
+    socket.join("admin-bookings");
+  });
+
   socket.on("join-event", async (eventId: string) => {
     if (typeof eventId !== "string") return;
     socket.join(`event:${eventId}`);

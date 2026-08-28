@@ -1,12 +1,4 @@
-import { formatSeatFloors, type AdminTicket } from "@/lib/adminBookings";
-
-function seatLabel(seats: AdminTicket["seats"]) {
-  return seats.map((s) => `${s.row}${s.number}`).join(", ") || "—";
-}
-
-function zoneLabel(seats: AdminTicket["seats"]) {
-  return [...new Set(seats.map((s) => s.zone).filter(Boolean))].join(", ") || "—";
-}
+import type { SeatTicket } from "@/lib/adminBookings";
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -44,13 +36,16 @@ function fontFamily(cssVar: string, fallback: string) {
   return value || fallback;
 }
 
-export async function composeTemplateTicketPng(ticket: AdminTicket): Promise<Blob> {
-  if (!ticket.ticket_template_url) {
+export async function composeTemplateTicketPng(ticket: SeatTicket): Promise<Blob> {
+  if (!ticket.ticketTemplateUrl) {
     throw new Error("Нет шаблона билета");
+  }
+  if (!ticket.qrDataUrl) {
+    throw new Error("Нет QR-кода билета");
   }
 
   const [template, qr] = await Promise.all([
-    loadImage(ticket.ticket_template_url),
+    loadImage(ticket.ticketTemplateUrl),
     loadImage(ticket.qrDataUrl),
   ]);
 
@@ -88,7 +83,7 @@ export async function composeTemplateTicketPng(ticket: AdminTicket): Promise<Blo
   ctx.font = `${7 * scale}px ui-monospace, SFMono-Regular, Menlo, monospace`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  ctx.fillText(ticket.ticket_code ?? "", textX, y, textMax);
+  ctx.fillText(ticket.ticketCode ?? "", textX, y, textMax);
   y += 18 * scale;
 
   ctx.fillStyle = "#a3a3a3";
@@ -98,7 +93,7 @@ export async function composeTemplateTicketPng(ticket: AdminTicket): Promise<Blo
 
   ctx.fillStyle = "#171717";
   ctx.font = `700 ${16 * scale}px ${display}`;
-  for (const line of wrapLines(ctx, ticket.event_title, textMax)) {
+  for (const line of wrapLines(ctx, ticket.eventTitle, textMax)) {
     ctx.fillText(line, textX, y, textMax);
     y += 22 * scale;
   }
@@ -106,12 +101,12 @@ export async function composeTemplateTicketPng(ticket: AdminTicket): Promise<Blo
 
   ctx.font = `500 ${12 * scale}px ${sans}`;
   ctx.textAlign = "center";
-  const floors = ticket.has_floors ? formatSeatFloors(ticket.seats) : "";
   const rows = [
-    ["Места", seatLabel(ticket.seats)],
-    ...(floors ? [["Этаж", floors]] : []),
-    ["Сектор", zoneLabel(ticket.seats)],
-    ["Гость", ticket.customer_name || "уточняется"],
+    ...(ticket.hasFloors ? [["Этаж", String(ticket.seat.floor)]] : []),
+    ["Сектор", ticket.seat.zone],
+    ["Ряд", ticket.seat.row],
+    ["Место", String(ticket.seat.number)],
+    ["Гость", ticket.guestName || "уточняется"],
   ];
   for (const [label, value] of rows) {
     ctx.fillStyle = "#a3a3a3";

@@ -2,20 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import jsQR from "jsqr";
-import { scanTicket, type AdminBooking, type TicketScanResult } from "@/lib/adminBookings";
+import { scanTicket, formatSeatFloors, type TicketScanBooking, type TicketScanResult } from "@/lib/adminBookings";
 import { formatDateLabel, formatTimeLabel } from "@/lib/date";
+import { formatSeatList, formatZoneList } from "@/lib/seats";
 import { Modal } from "@/components/admin/Modal";
 
 const RESULT_COPY: Record<TicketScanResult, { title: string; tone: "ok" | "warn" | "bad" }> = {
   ok: { title: "Проход разрешён", tone: "ok" },
   already_used: { title: "Билет уже использован", tone: "bad" },
   not_found: { title: "Билет не найден", tone: "bad" },
-  cancelled: { title: "Бронь отменена", tone: "bad" },
+  cancelled: { title: "Билет отменён", tone: "bad" },
   not_paid: { title: "Оплата не подтверждена", tone: "warn" },
 };
 
-function seatsLine(booking: AdminBooking) {
-  return booking.seats.map((s) => `${s.row}${s.number}`).join(", ");
+function seatsLine(booking: TicketScanBooking) {
+  return formatSeatList(booking.seats);
 }
 
 export default function AdminScannerPage() {
@@ -32,7 +33,7 @@ export default function AdminScannerPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TicketScanResult | null>(null);
-  const [booking, setBooking] = useState<AdminBooking | null>(null);
+  const [booking, setBooking] = useState<TicketScanBooking | null>(null);
   const busyRef = useRef(false);
 
   const runScan = useCallback(async (code: string) => {
@@ -246,6 +247,8 @@ export default function AdminScannerPage() {
                 {formatDateLabel(booking.event_date)}, {formatTimeLabel(booking.event_time)}
               </p>
               <p>Места: {seatsLine(booking) || "—"}</p>
+              {booking.has_floors && <p>Этаж: {formatSeatFloors(booking.seats)}</p>}
+              <p>Сектор: {formatZoneList(booking.seats) || "—"}</p>
               {booking.customer_name && <p>Гость: {booking.customer_name}</p>}
               {result === "already_used" && booking.used_at && (
                 <p className="pt-1 text-red-300">

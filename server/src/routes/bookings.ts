@@ -76,7 +76,9 @@ bookingsRouter.post("/", async (req, res) => {
 
     await client.query("commit");
 
-    req.app.get("io")?.to(`event:${event.id}`).emit("seats-taken", { seatIds });
+    const io = req.app.get("io");
+    io?.to(`event:${event.id}`).emit("seats-taken", { seatIds });
+    io?.to("admin-bookings").emit("bookings-changed");
 
     res.status(201).json({ id: bookingId, status: "pending_payment", totalPriceKrw: totalPrice });
   } catch (err) {

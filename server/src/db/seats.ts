@@ -6,7 +6,7 @@ export async function getTakenSeatIds(eventId: string): Promise<string[]> {
     `select distinct bs.seat_id
      from booking_seats bs
      join bookings b on b.id = bs.booking_id
-     where b.event_id = $1 and b.status in ('pending_payment', 'paid')`,
+     where b.event_id = $1 and b.status in ('pending_payment', 'paid') and bs.cancelled_at is null`,
     [eventId]
   );
   return rows.map((r) => r.seat_id);
@@ -31,7 +31,7 @@ export async function lockSeatsAndFindTaken(
     `select distinct bs.seat_id
      from booking_seats bs
      join bookings b on b.id = bs.booking_id
-     where bs.seat_id = any($1::uuid[]) and b.status in ('pending_payment', 'paid')`,
+     where bs.seat_id = any($1::uuid[]) and b.status in ('pending_payment', 'paid') and bs.cancelled_at is null`,
     [seatIds]
   );
   return rows.map((r) => r.seat_id);

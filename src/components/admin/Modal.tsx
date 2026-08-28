@@ -57,6 +57,13 @@ export function Modal({
   );
 }
 
+export type NameField = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  required?: boolean;
+};
+
 export function ConfirmDialog({
   open,
   title,
@@ -65,7 +72,7 @@ export function ConfirmDialog({
   cancelLabel = "Отмена",
   tone = "accent",
   busy = false,
-  nameField,
+  nameFields,
   onConfirm,
   onCancel,
 }: {
@@ -76,16 +83,11 @@ export function ConfirmDialog({
   cancelLabel?: string;
   tone?: "accent" | "danger";
   busy?: boolean;
-  nameField?: {
-    label: string;
-    value: string;
-    onChange: (value: string) => void;
-    required?: boolean;
-  };
+  nameFields?: NameField[];
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  const nameMissing = Boolean(nameField?.required && !nameField.value.trim());
+  const nameMissing = Boolean(nameFields?.some((f) => f.required && !f.value.trim()));
 
   return (
     <Modal
@@ -118,19 +120,26 @@ export function ConfirmDialog({
       }
     >
       <p>{description}</p>
-      {nameField && (
-        <label className="mt-4 block text-xs font-semibold uppercase tracking-wide text-fg-faint">
-          {nameField.label}
-          <input
-            value={nameField.value}
-            onChange={(e) => nameField.onChange(e.target.value)}
-            required={nameField.required}
-            autoFocus
-            placeholder="Как будет на билете"
-            autoComplete="name"
-            className="mt-2 block w-full rounded-xl border border-border-strong bg-bg px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-fg focus:border-accent"
-          />
-        </label>
+      {nameFields && nameFields.length > 0 && (
+        <div className="mt-4 flex max-h-64 flex-col gap-3 overflow-y-auto pr-1">
+          {nameFields.map((field, i) => (
+            <label
+              key={i}
+              className="block text-xs font-semibold uppercase tracking-wide text-fg-faint"
+            >
+              {field.label}
+              <input
+                value={field.value}
+                onChange={(e) => field.onChange(e.target.value)}
+                required={field.required}
+                autoFocus={i === 0}
+                placeholder="Как будет на билете"
+                autoComplete="name"
+                className="mt-2 block w-full rounded-xl border border-border-strong bg-bg px-4 py-2.5 text-sm font-normal normal-case tracking-normal text-fg focus:border-accent"
+              />
+            </label>
+          ))}
+        </div>
       )}
     </Modal>
   );
