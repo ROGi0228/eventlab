@@ -66,7 +66,10 @@ adminBookingsRouter.get("/", async (req, res) => {
             s2.row_label ilike $${p}
             or s2.seat_number::text ilike $${p}
             or z2.name ilike $${p}
+            or s2.floor::text ilike $${p}
             or ('Ряд ' || s2.row_label || ' Место ' || s2.seat_number::text || ' Сектор ' || z2.name) ilike $${p}
+            or ('Этаж ' || s2.floor::text || ' Сектор ' || z2.name || ' Ряд ' || s2.row_label || ' Место ' || s2.seat_number::text) ilike $${p}
+            or concat_ws(' ', s2.floor::text, z2.name, s2.row_label, s2.seat_number::text) ilike $${p}
           )
       )
     )`);

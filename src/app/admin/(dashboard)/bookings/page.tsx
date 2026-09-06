@@ -276,7 +276,7 @@ export default function AdminBookingsPage() {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск по имени, ряду, месту, сектору, мероприятию…"
+            placeholder="Поиск по имени, этажу, сектору, ряду, месту, мероприятию…"
             className="w-full rounded-xl border border-border-strong bg-bg px-4 py-2.5 text-sm text-fg focus:border-accent"
           />
         </label>
